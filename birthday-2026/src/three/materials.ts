@@ -184,13 +184,20 @@ export function canvasMaterial(repeatX: number, repeatY: number, colors?: Signat
 }
 
 /** 字型載入完才畫招牌，避免 canvas 用到備用字型 */
-export function whenFontsReady(fn: () => void) {
+/**
+ * 字型載入好之後再畫一次。
+ * Noto Serif TC 是依字元切片下載的，text 要給「會畫到的所有中文字」，不然沒載到的字會變成系統的細明體
+ */
+export function whenFontsReady(fn: () => void, text = '') {
   fn()
   if ('fonts' in document) {
+    const tc = '生日快樂' + text
     void Promise.all([
       document.fonts.load(`700 100px ${SERIF_EN}`),
       document.fonts.load(`800 100px ${SERIF_EN}`, 'C'),
-      document.fonts.load(`500 40px ${SERIF_TC}`, '生日快樂'),
+      document.fonts.load(`500 40px ${SERIF_TC}`, tc),
+      document.fonts.load(`600 40px ${SERIF_TC}`, tc),
+      document.fonts.load(`700 40px ${SERIF_TC}`, tc),
     ])
       .catch(() => {})
       .then(() => fn())

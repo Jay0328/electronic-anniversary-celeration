@@ -186,19 +186,23 @@ function makeSealTexture() {
 
 /** 信紙正面：吊牌 31、EST. 1995、抬頭、內文、署名（文字在 content.card） */
 function makeLetterTexture() {
+  // 版面用 1024 寬的座標排，實際畫成 1.5 倍解析度（手機上字比較銳利）
   const W = 1024
   const H = Math.round((W * LETTER.panel * 3) / LETTER.w)
+  const S = 1.5
   const c = document.createElement('canvas')
-  c.width = W
-  c.height = H
+  c.width = Math.round(W * S)
+  c.height = Math.round(H * S)
   const g = c.getContext('2d')!
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 8
+  const { to, body, from } = content.card
   whenFontsReady(() => {
+    g.setTransform(S, 0, 0, S, 0, 0)
     drawLetter(g, W, H)
     tex.needsUpdate = true
-  })
+  }, to + body.join('') + from)
   return tex
 }
 
@@ -226,20 +230,20 @@ function drawLetter(g: CanvasRenderingContext2D, W: number, H: number) {
   g.setLineDash([])
 
   // 先排好內文（一個字一個字量寬度換行），算出整塊的高度，讓版面上下置中
-  // 字太多放不下時，字級自動縮小（最小 26px）
-  const left = 110
+  // 字級從大的開始試，放不下才縮小（最小 30px）
+  const left = 92
   const maxW = W - left * 2
   const headH = 420 // 吊牌 + EST + 抬頭 + 分隔線
   const fromH = 110
-  let size = 40
+  let size = 54
   let lineH = 0
   let paraGap = 0
   let paras: string[][] = []
   let bodyH = 0
-  for (; size >= 26; size -= 2) {
-    lineH = size * 1.85
-    paraGap = size * 0.7
-    g.font = `500 ${size}px ${SERIF_TC}`
+  for (; size >= 30; size -= 2) {
+    lineH = size * 1.7
+    paraGap = size * 0.6
+    g.font = `600 ${size}px ${SERIF_TC}`
     paras = content.card.body.map((p) => wrap(g, p, maxW))
     bodyH = paras.reduce((h, lines) => h + lines.length * lineH + paraGap, 0)
     if (headH + bodyH + fromH <= H - 180) break
@@ -276,8 +280,8 @@ function drawLetter(g: CanvasRenderingContext2D, W: number, H: number) {
   // 內文
   g.textAlign = 'left'
   g.textBaseline = 'alphabetic'
-  g.fillStyle = '#2e1c13'
-  g.font = `500 ${size}px ${SERIF_TC}`
+  g.fillStyle = '#1e110a'
+  g.font = `600 ${size}px ${SERIF_TC}`
   let y = top + headH
   for (const lines of paras) {
     for (const line of lines) {
@@ -287,8 +291,8 @@ function drawLetter(g: CanvasRenderingContext2D, W: number, H: number) {
     y += paraGap
   }
   g.textAlign = 'right'
-  g.fillStyle = PALETTE.chocolate
-  g.font = `700 42px ${SERIF_TC}`
+  g.fillStyle = '#3a1f12'
+  g.font = `700 ${Math.round(size * 1.05)}px ${SERIF_TC}`
   const fy = Math.min(y + 50, H - 110)
   g.fillText(content.card.from, W - left, fy)
   const fw = g.measureText(content.card.from).width
