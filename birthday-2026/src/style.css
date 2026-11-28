@@ -1,0 +1,94 @@
+:root {
+  /* 色票：深巧克力皮革 / 粉筆白 / 老花卡其 / 黃銅 */
+  --chocolate: #3a1d12;
+  --brooklyn: #4b2417;
+  --espresso: #1a0f0a;
+  --saddle: #9b5c33;
+  --chalk: #f2ebe0;
+  --cream: #e4d6c1;
+  --khaki: #bc9f74;
+  --brass: #c9a35a;
+  --brass-light: #ead193;
+  --brass-dark: #8c6d2f;
+  --heritage-red: #9e2b25;
+  --ink: #2a1810;
+
+  --serif-en: 'Bodoni Moda', 'Didot', 'Times New Roman', serif;
+  --serif-tc: 'Noto Serif TC', 'Songti TC', serif;
+  --serif: 'Bodoni Moda', 'Noto Serif TC', 'Songti TC', serif;
+
+  --brass-gradient: linear-gradient(180deg, #f1dc9f 0%, #d2ad62 45%, #a88540 100%);
+  --stitch: rgba(234, 209, 147, 0.45);
+
+  /* 老花 C 字：--signature-dark / --signature-light 由 main.ts 用 canvas 產生（跟 3D 貼圖同一套畫法） */
+  --signature-dark: none;
+  --signature-light: none;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--espresso);
+  color: var(--chalk);
+  font-family: var(--serif);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-font-smoothing: antialiased;
+}
+#app {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+}
+button {
+  font: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.6s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+/* 共用：黃銅字 */
+.brass-text {
+  background: var(--brass-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* 共用：深色皮革面板（暗紋 + 車縫線） */
+.leather-panel {
+  position: relative;
+  background:
+    var(--signature-dark) 0 0 / auto 72px,
+    radial-gradient(120% 140% at 50% 0%, #52291b 0%, var(--chocolate) 55%, #2a140c 100%);
+}
+.leather-panel::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 1.5px dashed var(--stitch);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* 仿品牌字標：Didone 字型橫向拉寬 */
+.wordmark {
+  display: inline-block;
+  font-family: var(--serif-en);
+  font-weight: 700;
+  transform: scaleX(1.45);
+}

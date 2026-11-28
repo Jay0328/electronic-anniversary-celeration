@@ -1,1 +1,11 @@
 *   text eol=lf
+
+# 圖片、字型等二進位檔不要做換行轉換
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
