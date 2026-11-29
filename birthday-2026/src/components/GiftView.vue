@@ -35,7 +35,31 @@ function backToBag() {
   void scene?.backToBag()
 }
 
+// 拖曳 = 轉包包；手指沒怎麼移動才算「點」
+let press: { x: number; y: number; lastX: number; lastY: number } | null = null
+let dragged = false
+function onPointerDown(e: PointerEvent) {
+  press = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY }
+  dragged = false
+}
+function onPointerMove(e: PointerEvent) {
+  if (!press) return
+  if (!dragged && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) dragged = true
+  if (dragged) scene?.drag(e.clientX - press.lastX, e.clientY - press.lastY)
+  press.lastX = e.clientX
+  press.lastY = e.clientY
+}
+function onPointerUp() {
+  press = null
+  scene?.release()
+}
+
 function tap() {
+  // 拖曳結束時瀏覽器也可能送出 click，不能當成點擊
+  if (dragged) {
+    dragged = false
+    return
+  }
   unlockAudio()
   if (step.value === 'ribbon' || step.value === 'lid' || step.value === 'revealed') haptic()
   void scene?.tap()
@@ -49,7 +73,7 @@ onBeforeUnmount(() => scene?.dispose())
 </script>
 
 <template>
-  <main class="gift" @click="tap">
+  <main class="gift" @click="tap" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
     <div ref="host" class="stage" />
     <!-- type="transition"：提示文字自己有無限循環的呼吸動畫，不指定的話 Vue 會一直等動畫結束、舊提示消不掉 -->
     <Transition name="fade" mode="out-in" type="transition">
@@ -67,6 +91,10 @@ onBeforeUnmount(() => scene?.dispose())
   position: absolute;
   inset: 0;
   background: var(--espresso);
+  /* 拖曳轉包包時不要捲動 / 縮放頁面 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .stage {
   position: absolute;

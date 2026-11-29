@@ -1,9 +1,12 @@
 // ✏️ 要改的內容都在這個檔案
 // 包包照片：COACH BROOKLYN 28 單肩手袋（CU068 B4MPL）官網商品照
 import bagImage from './assets/bag.jpg'
+// 背面照（a5）：轉到包包背面時用；沒有的話背面會用正面照模糊過的顏色
+import bagBackImage from './assets/bag-back.jpg'
 
 export const content = {
   bagImage,
+  bagBackImage: bagBackImage as string | null,
   /** 商品照是淺灰底，開著會自動去背；換成已去背的 PNG 時可以關掉 */
   bagRemoveBackground: true,
   /** 娃娃機用真實物理模擬（false = 用原本寫好的劇本動畫） */
@@ -24,7 +27,7 @@ export const content = {
     /** 緞帶抽掉之後 */
     openHint: '輕點，打開禮盒',
     /** 包包升起來約 1 秒後（點了包包會倒下來，看到內袋裡的信） */
-    peekHint: '輕點包包，看看裡面',
+    peekHint: '滑動轉轉包包，輕點看看裡面',
     /** 信攤開後，卡片下方的按鈕（點了回到包包） */
     closeCard: '再看一次包包',
   },

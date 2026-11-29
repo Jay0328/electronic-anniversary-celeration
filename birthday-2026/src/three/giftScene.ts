@@ -6,8 +6,12 @@ import { sfx } from '@/utils/sfx'
 import { PALETTE, brass, leather, makeGrainTexture } from './materials'
 import { Envelope, ENVELOPE, LETTER, LETTER_IN_ENVELOPE } from './envelope'
 import { buildBagModel, type BagModel } from './bagModel'
+import { content } from '@/content'
 
 /** ribbon → lid → opening → revealed →（點包包）peeking → letter →（關掉信）revealed */
+const LINING = new THREE.Color('#4a2516')
+const LINING_IN_GLOW = new THREE.Color('#24110a')
+
 export type GiftStep = 'ribbon' | 'lid' | 'opening' | 'revealed' | 'peeking' | 'letter'
 
 const SPARKS = 220
@@ -38,6 +42,8 @@ export class GiftScene {
   private tipK = 0
   /** 0 = 一般環繞鏡頭, 1 = 固定看著包口（freePos → freeLook） */
   private freeBlend = 0
+  /** 使用者拖曳轉包包：yaw 左右、pitch 上下，放開後 yaw 會帶著慣性轉一下 */
+  private spin = { yaw: 0, pitch: 0, vYaw: 0, dragging: false, lastT: 0 }
   private freePos = new THREE.Vector3()
   private freeLook = new THREE.Vector3()
   private bagModel: BagModel | null = null
@@ -164,6 +170,29 @@ export class GiftScene {
     this.resize()
     this.loop()
     this.onStep(this.step)
+  }
+
+  /** 拖曳轉包包（只有包包展示中可以轉）；dx、dy 是這次移動的像素 */
+  drag(dx: number, dy: number) {
+    if (this.step !== 'revealed' || this.animating || !this.bag) return
+    const now = performance.now()
+    const dt = Math.max((now - this.spin.lastT) / 1000, 1 / 120)
+    const dYaw = dx * 0.012
+    this.spin.yaw += dYaw
+    this.spin.pitch = THREE.MathUtils.clamp(this.spin.pitch + dy * 0.008, -0.9, 0.9)
+    // 速度取平滑一點，放開時才不會忽快忽慢
+    this.spin.vYaw = this.spin.dragging ? lerp(this.spin.vYaw, dYaw / Math.min(dt, 0.1), 0.5) : 0
+    this.spin.dragging = true
+    this.spin.lastT = now
+  }
+
+  /** 放開手指：開始慣性旋轉 */
+  release() {
+    if (!this.spin.dragging) return
+    this.spin.dragging = false
+    // 停頓一下才放開 → 不帶慣性
+    if (performance.now() - this.spin.lastT > 80) this.spin.vYaw = 0
+    this.spin.vYaw = THREE.MathUtils.clamp(this.spin.vYaw, -12, 12)
   }
 
   /** 點畫面：拆緞帶 → 開蓋子 → 看包包內袋裡的信 */
@@ -425,6 +454,20 @@ export class GiftScene {
     const { envelope: env, letter } = this.kit
     this.setStep('peeking')
 
+    // 0) 被轉過的話，先轉回正面
+    this.spin.vYaw = 0
+    this.spin.dragging = false
+    const yaw0 = Math.atan2(Math.sin(this.spin.yaw), Math.cos(this.spin.yaw))
+    const pitch0 = this.spin.pitch
+    if (Math.abs(yaw0) > 0.02 || Math.abs(pitch0) > 0.02) {
+      await t.tween(0.35 + Math.max(Math.abs(yaw0), Math.abs(pitch0)) * 0.2, (k) => {
+        this.spin.yaw = yaw0 * (1 - k)
+        this.spin.pitch = pitch0 * (1 - k)
+      })
+    }
+    this.spin.yaw = 0
+    this.spin.pitch = 0
+
     // 1) 包包倒下來 + 鏡頭拉近看進包口
     this.computeTipView()
     sfx.thud()
@@ -547,7 +590,8 @@ export class GiftScene {
     this.bag.position.y = lerp(inside, above, k)
     this.bag.scale.setScalar(lerp(0.5, 1, Math.min(k, 1)))
     if (this.halo) {
-      this.halo.position.set(0, this.bag.position.y, -0.25)
+      // 放在包包後面夠遠的地方：包包轉起來時，遠的那一側才不會穿到光暈後面、被染成一片米色
+      this.halo.position.set(0, this.bag.position.y, -1.6)
       ;(this.halo.material as THREE.MeshBasicMaterial).opacity = Math.min(1, Math.max(0, k)) * (1 - this.tipK)
     }
   }
@@ -562,9 +606,23 @@ export class GiftScene {
   }
 
   private loadBag() {
-    new THREE.ImageLoader().load(this.bagUrl, (img) => {
-      if (this.disposed) return
+    const loader = new THREE.ImageLoader()
+    const load = (url: string) => new Promise<HTMLImageElement | null>((resolve) => loader.load(url, resolve, undefined, () => resolve(null)))
+    void Promise.all([load(this.bagUrl), content.bagBackImage ? load(content.bagBackImage) : Promise.resolve(null)]).then(([img, backImg]) => {
+      if (this.disposed || !img) return
       const source = this.removeBackground ? keyOutBackground(img) : toCanvas(img)
+      // 背面照：去背、左右翻過來（從背後看左右是反的），再拉成跟正面照一樣的大小
+      let backSource: HTMLCanvasElement | null = null
+      if (backImg) {
+        const keyed = this.removeBackground ? keyOutBackground(backImg) : toCanvas(backImg)
+        backSource = document.createElement('canvas')
+        backSource.width = source.width
+        backSource.height = source.height
+        const bg = backSource.getContext('2d')!
+        bg.translate(source.width, 0)
+        bg.scale(-1, 1)
+        bg.drawImage(keyed, 0, 0, source.width, source.height)
+      }
       const tex = new THREE.Texture(source)
       tex.colorSpace = THREE.SRGBColorSpace
       tex.anisotropy = 4
@@ -573,14 +631,14 @@ export class GiftScene {
       const h = this.bagHeight()
       const w = h * this.bagAspect
       // 照片充氣成 3D 包包；信封插在後片內側的內袋裡
-      this.bagModel = buildBagModel(source, tex, w, h)
+      this.bagModel = buildBagModel(source, tex, w, h, backSource)
       this.bagModel.slot.add(this.kit.envelope)
       this.bag = this.bagModel.group
       this.bag.visible = this.bagRevealed
       this.scene.add(this.bag)
       // 包包後面的暖色光暈，讓深色皮革在深色背景上跳出來
       this.halo = new THREE.Mesh(
-        new THREE.PlaneGeometry(w * 2.4, h * 1.9),
+        new THREE.PlaneGeometry(w * 2.8, h * 2.2),
         new THREE.MeshBasicMaterial({
           map: makeHaloTexture(),
           transparent: true,
@@ -703,9 +761,22 @@ export class GiftScene {
     if (this.bag && (this.step === 'revealed' || this.step === 'peeking' || this.step === 'letter')) {
       // 倒下來的時候停止搖擺、漂浮
       const still = 1 - this.tipK
-      this.bag.rotation.set(this.tipK * TIP, Math.sin(this.elapsed * 0.8) * 0.25 * still, 0)
+      // 慣性旋轉，慢慢停下來
+      if (!this.spin.dragging && this.spin.vYaw) {
+        this.spin.yaw += this.spin.vYaw * dt
+        this.spin.vYaw *= Math.exp(-2.2 * dt)
+        if (Math.abs(this.spin.vYaw) < 0.05) this.spin.vYaw = 0
+      }
+      // 正在轉的時候不要再加自動搖擺
+      const sway = Math.sin(this.elapsed * 0.8) * 0.25 * still * (this.spin.dragging || this.spin.vYaw ? 0 : 1)
+      this.bag.rotation.set(this.tipK * TIP + this.spin.pitch, this.spin.yaw + sway, 0)
       this.placeBag(1)
       this.bag.position.y += Math.sin(this.elapsed * 1.6) * 0.06 * still
+    }
+    // 盒子的暖光（最亮 14）會把包包內裡照成橘色：光越亮，內裡顏色越深
+    if (this.bagModel) {
+      const k = clamp((this.glow.intensity - 2) / 12, 0, 1)
+      this.bagModel.lining.color.lerpColors(LINING, LINING_IN_GLOW, k)
     }
     this.updateSparks(dt)
     this.updateCamera()
